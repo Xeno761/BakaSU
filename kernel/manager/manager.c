@@ -6,6 +6,7 @@
 #include "manager_identity.h"
 #include "feature/finasu_dynamic_manager.h"
 #include "ksu.h"
+#include "policy/uid_policy.h"
 #include "uapi/supercall.h"
 #include "compat/kernel_compat.h"
 
@@ -54,6 +55,7 @@ void ksu_mark_manager(u32 uid)
         }
     }
     spin_unlock(&ksu_manager_list_write_lock);
+    ksu_uid_policy_notify_change();
 }
 
 u32 ksu_get_manager_appid(void)
@@ -123,6 +125,7 @@ void ksu_register_manager_with_uapi(u32 uid, u8 signature_index, u32 uapi)
     repair_manager_selection();
 
     spin_unlock(&ksu_manager_list_write_lock);
+    ksu_uid_policy_notify_change();
     return;
 }
 
@@ -186,6 +189,7 @@ void ksu_unregister_manager(u32 uid)
 
     repair_manager_selection();
     spin_unlock(&ksu_manager_list_write_lock);
+    ksu_uid_policy_notify_change();
     return;
 }
 
@@ -204,6 +208,7 @@ void ksu_unregister_manager_by_signature_index(u8 signature_index)
 
     repair_manager_selection();
     spin_unlock(&ksu_manager_list_write_lock);
+    ksu_uid_policy_notify_change();
 }
 
 void ksu_unregister_all_manager(void)
@@ -219,6 +224,7 @@ void ksu_unregister_all_manager(void)
 
     WRITE_ONCE(ksu_last_manager_appid, KSU_INVALID_APPID);
     spin_unlock(&ksu_manager_list_write_lock);
+    ksu_uid_policy_notify_change();
 }
 
 bool ksu_has_manager(void)

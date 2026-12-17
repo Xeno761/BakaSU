@@ -426,7 +426,7 @@ static bool scan_apk_native_payloads(const char *path, struct file *executable, 
         if (!executable) {
             int uapi = native_payload_uapi(fp, local_pos, compressed_size, size, compression);
 
-            if (uapi >= 3 && uapi <= 6) {
+            if (uapi >= 3 && uapi <= 7) {
                 if (*uapi_version && *uapi_version != uapi) {
                     *uapi_version = 0;
                     break;
@@ -650,7 +650,7 @@ int get_pkg_from_apk_path(char *pkg, const char *path)
         return -1;
 
     // Copying the package name
-    strncpy(pkg, second_last_slash + 1, pkg_len);
+    memcpy(pkg, second_last_slash + 1, pkg_len);
     pkg[pkg_len] = '\0';
 
     return 0;

@@ -2,6 +2,7 @@
 #define __KSU_H_KERNEL_COMPAT
 
 #include <linux/namei.h>
+#include <linux/string.h>
 #include <linux/cred.h>
 #include <linux/fs.h>
 #include <linux/err.h>
@@ -12,9 +13,33 @@
 #include <linux/ptrace.h>
 #include <linux/syscalls.h>
 #ifdef CONFIG_COMPAT
-#include <asm/compat.h>
+#include <linux/compat.h>
 #endif
 #include "arch.h"
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 3, 0) && !defined(KSU_COMPAT_HAS_STRSCPY)
+static inline ssize_t ksu_strscpy(char *dst, const char *src, size_t count)
+{
+    size_t len;
+
+    if (count == 0)
+        return -E2BIG;
+    len = strnlen(src, count);
+    memset(dst, 0, count);
+    strncpy(dst, src, count - 1);
+    return len < count ? (ssize_t)len : -E2BIG;
+}
+#define strscpy ksu_strscpy
+#endif
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 2, 0) && !defined(KSU_COMPAT_HAS_STRSCPY_PAD)
+static inline ssize_t ksu_strscpy_pad(char *dst, const char *src, size_t count)
+{
+    memset(dst, 0, count);
+    return strscpy(dst, src, count);
+}
+#define strscpy_pad ksu_strscpy_pad
+#endif
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)
 #if defined(__aarch64__)
@@ -592,4 +617,12 @@ static struct user_arg_ptr ksu_take_user_argv(const char __user *const __user *a
     argv.ptr.native = argv_user;
     return argv;
 }
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 18, 0) && !defined(KSU_COMPAT_HAS_AUDIT_CONTEXT)
+static inline struct audit_context *audit_context(void)
+{
+    return current->audit_context;
+}
+#endif
+
 #endif

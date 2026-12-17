@@ -19,8 +19,9 @@
 // 4: add KSU_GET_INFO_FLAG_BUNDLED
 // 5: add EVENT_SERVICES with a start/skip result
 // 6: add KSU_IOCTL_LOOKUP_SYMBOLS and KSU_GET_INFO_FLAG_PREINIT; modules.rc and preinit may live under /metadata/vold/ksu
-// Aphelion: negotiate 3..6 or use the authenticated manager ABI; boot fallback is 6.
-static const __u32 KERNEL_SU_UAPI_VERSION = 6;
+// 7: UID policy snapshots and change notifications (FinaSU UAPI 7)
+// Aphelion: negotiate 3..7 or use the authenticated manager ABI; boot fallback is 7.
+static const __u32 KERNEL_SU_UAPI_VERSION = 7;
 
 /* Magic numbers for reboot hook to install fd */
 DEFINE_KSU_UAPI_CONST(__u32, KSU_INSTALL_MAGIC1, 0xDEADBEEF)
@@ -41,12 +42,15 @@ DEFINE_KSU_UAPI_CONST(__u32, KSU_GET_INFO_FLAG_LATE_LOAD, (1U << 2))
 DEFINE_KSU_UAPI_CONST(__u32, KSU_GET_INFO_FLAG_PR_BUILD, (1U << 3))
 DEFINE_KSU_UAPI_CONST(__u32, KSU_GET_INFO_FLAG_BUNDLED, (1U << 4))
 DEFINE_KSU_UAPI_CONST(__u32, KSU_GET_INFO_FLAG_PREINIT, (1U << 5))
+DEFINE_KSU_UAPI_CONST(__u32, KSU_GET_INFO_FLAG_HOOK_TRACEPOINT, (1U << 6))
+DEFINE_KSU_UAPI_CONST(__u32, KSU_GET_INFO_FLAG_HOOK_SUSFS_INLINE, (1U << 7))
+DEFINE_KSU_UAPI_CONST(__u32, KSU_GET_INFO_FLAG_HOOK_READY, (1U << 8))
 
 struct ksu_get_info_cmd {
     __u32 version; /* Output: KERNEL_SU_VERSION */
     __u32 flags; /* Output: KSU_GET_INFO_FLAG_* bits */
     __u32 features; /* Output: max feature ID supported */
-    __u32 uapi_version; /* Input: requested ABI (3..6) or 0; output: negotiated ABI */
+    __u32 uapi_version; /* Input: requested ABI (3..7) or 0; output: negotiated ABI */
 };
 
 struct ksu_get_info_legacy_cmd {
@@ -82,6 +86,10 @@ struct ksu_sepolicy_cmd_hdr {
 
 struct ksu_check_safemode_cmd {
     __u8 in_safe_mode; /* Output: true if in safe mode, false otherwise */
+};
+
+struct ksu_check_fastbootd_cmd {
+    __u8 requested; /* Output: true if fastbootd rescue was requested */
 };
 
 /* deprecated */
@@ -156,6 +164,34 @@ struct ksu_nuke_ext4_sysfs_cmd {
 
 struct ksu_get_sulog_fd_cmd {
     __u32 flags; /* Input: reserved for future use, must be 0 */
+};
+
+/* UID grants do not include checks that depend on a particular process. */
+struct ksu_uid_policy {
+    __u32 uid;
+    __u8 allow_su; /* Effective UID grant */
+    __u8 umount_modules; /* Effective module unmount policy */
+    __u16 reserved;
+};
+
+struct ksu_get_uid_policy_snapshot_cmd {
+    __aligned_u64 entries; /* Input: pointer to ksu_uid_policy array */
+    __aligned_u64 generation; /* Output: snapshot generation */
+    __u32 capacity; /* Input: array capacity in entries */
+    __u32 count; /* Output: required entry count */
+    __u32 manager_appid; /* Output: 0xffffffff if no manager */
+    __u8 default_umount_modules; /* Output: default for ordinary unrecorded UIDs */
+    __u8 reserved[3]; /* Input: must be 0; output: 0 */
+};
+
+struct ksu_get_uid_policy_event_fd_cmd {
+    __aligned_u64 generation; /* Input: last snapshot generation, or 0 for an initial event */
+    __u32 flags; /* Input: must be 0 */
+    __u32 reserved; /* Input: must be 0 */
+};
+
+struct ksu_uid_policy_event {
+    __aligned_u64 generation;
 };
 
 struct ksu_manage_try_umount_cmd {
@@ -284,6 +320,9 @@ DEFINE_KSU_UAPI_CONST(__u32, KSU_IOCTL_SET_INIT_PGRP, _IO('K', 19))
 DEFINE_KSU_UAPI_CONST(__u32, KSU_IOCTL_GET_SULOG_FD, _IOW('K', 20, struct ksu_get_sulog_fd_cmd))
 DEFINE_KSU_UAPI_CONST(__u32, KSU_IOCTL_DISABLE_ESCAPE_TO_ROOT, _IO('K', 21))
 DEFINE_KSU_UAPI_CONST(__u32, KSU_IOCTL_LOOKUP_SYMBOLS, _IOW('K', 22, struct ksu_lookup_symbols_cmd))
+DEFINE_KSU_UAPI_CONST(__u32, KSU_IOCTL_CHECK_FASTBOOTD, _IOC(_IOC_READ, 'K', 34, 0))
+DEFINE_KSU_UAPI_CONST(__u32, KSU_IOCTL_GET_UID_POLICY_SNAPSHOT, _IOWR('K', 35, struct ksu_get_uid_policy_snapshot_cmd))
+DEFINE_KSU_UAPI_CONST(__u32, KSU_IOCTL_GET_UID_POLICY_EVENT_FD, _IOW('K', 36, struct ksu_get_uid_policy_event_fd_cmd))
 
 // Downstream add IOCTL command definitions
 DEFINE_KSU_UAPI_CONST(__u32, KSU_IOCTL_GET_HOOK_MODE_LEGACY, _IOC(_IOC_READ, 'K', 98, 0))

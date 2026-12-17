@@ -9,6 +9,7 @@
 #include <linux/uaccess.h>
 #include <linux/version.h>
 #ifdef CONFIG_KSU_SUSFS
+#include <linux/susfs.h>
 #include <linux/susfs_def.h>
 #endif
 
@@ -36,6 +37,7 @@
 #endif
 #include "feature/dynamic_manager.h"
 #include "policy/app_profile.h"
+#include "policy/uid_policy.h"
 
 #ifdef CONFIG_KSU_TOOLKIT_SUPPORT
 #include <linux/utsname.h> // utsname() and uts_sem
@@ -113,10 +115,10 @@ static int do_get_info(void __user *arg)
     if (!copy_from_user(&in_cmd, arg, sizeof(in_cmd))) {
         /*
          * Dynamic UAPI Negotiation:
-         * If the caller specifically requests a supported UAPI version (3..6),
+         * If the caller specifically requests a supported UAPI version (3..7),
          * satisfy that request directly.
          */
-        if (in_cmd.uapi_version >= 3 && in_cmd.uapi_version <= 6) {
+        if (in_cmd.uapi_version >= 3 && in_cmd.uapi_version <= 7) {
             cmd.uapi_version = in_cmd.uapi_version;
             has_req_uapi = true;
         }
@@ -126,7 +128,7 @@ static int do_get_info(void __user *arg)
     if ((sig_index == KSU_SIG_FINASU || sig_index == KSU_SIGNATURE_INDEX_FINASU_DYNAMIC_MANAGER) && is_manager())
         ksu_finasu_dynamic_manager_version_code(ksu_get_uid_t(current_uid()), &cmd.version);
     if (!has_req_uapi) {
-        if (detected_uapi >= 3 && detected_uapi <= 6) {
+        if (detected_uapi >= 3 && detected_uapi <= 7) {
             cmd.uapi_version = detected_uapi;
         } else {
             switch (sig_index) {
@@ -165,6 +167,13 @@ static int do_get_info(void __user *arg)
     else if (ksu_preinit_enabled_param()) {
         cmd.flags |= KSU_GET_INFO_FLAG_PREINIT;
     }
+#ifdef CONFIG_KSU_SUSFS
+    cmd.flags |= KSU_GET_INFO_FLAG_HOOK_SUSFS_INLINE | KSU_GET_INFO_FLAG_HOOK_READY;
+#elif defined(CONFIG_KSU_TRACEPOINT_HOOK)
+    cmd.flags |= KSU_GET_INFO_FLAG_HOOK_TRACEPOINT | KSU_GET_INFO_FLAG_HOOK_READY;
+#else
+    cmd.flags |= KSU_GET_INFO_FLAG_HOOK_READY;
+#endif
     switch (sig_index) {
     case KSU_SIG_OFFICIAL:
         cmd.features = cmd.uapi_version <= 4 ? 5 : KSU_FEATURE_MAX;
@@ -323,6 +332,24 @@ static int do_check_safemode(void __user *arg)
 
     if (copy_to_user(arg, &cmd, sizeof(cmd))) {
         pr_err("check_safemode: copy_to_user failed\n");
+        return -EFAULT;
+    }
+
+    return 0;
+}
+
+static int do_check_fastbootd(void __user *arg)
+{
+    struct ksu_check_fastbootd_cmd cmd;
+
+    cmd.requested = ksu_is_fastbootd_requested();
+
+    if (cmd.requested) {
+        pr_warn("fastbootd rescue requested!\n");
+    }
+
+    if (copy_to_user(arg, &cmd, sizeof(cmd))) {
+        pr_err("check_fastbootd: copy_to_user failed\n");
         return -EFAULT;
     }
 
@@ -1398,6 +1425,12 @@ int ksu_handle_susfs_cmd(unsigned int cmd, void __user **arg)
         return 0;
     }
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_MAP
+#ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
+    case CMD_SUSFS_SET_PRIORITY_UID_FILTER: {
+        susfs_set_priority_uid_filter(arg);
+        return 0;
+    }
+#endif // CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
     case CMD_SUSFS_ENABLE_AVC_LOG_SPOOFING: {
         susfs_set_avc_log_spoofing(arg);
         return 0;
@@ -1496,8 +1529,8 @@ int ksu_try_handle_toolkit_cmd(int magic2, unsigned int cmd, void __user **arg)
         if (original_release_buf[0] == '\0') {
             struct new_utsname *u_curr = utsname();
             // we save current version as the original before modifying
-            strncpy(original_release_buf, u_curr->release, sizeof(original_release_buf));
-            strncpy(original_version_buf, u_curr->version, sizeof(original_version_buf));
+            strscpy(original_release_buf, u_curr->release, sizeof(original_release_buf));
+            strscpy(original_version_buf, u_curr->version, sizeof(original_version_buf));
             pr_info("handle_toolkit_cmd: original uname saved: %s %s\n", original_release_buf, original_version_buf);
         }
 
@@ -1514,8 +1547,8 @@ int ksu_try_handle_toolkit_cmd(int magic2, unsigned int cmd, void __user **arg)
         struct new_utsname *u = utsname();
 
         down_write(&uts_sem);
-        strncpy(u->release, release_buf, sizeof(u->release));
-        strncpy(u->version, version_buf, sizeof(u->version));
+        strscpy_pad(u->release, release_buf, sizeof(u->release));
+        strscpy_pad(u->version, version_buf, sizeof(u->version));
         up_write(&uts_sem);
 
         // we write our confirmation on **
@@ -1641,7 +1674,7 @@ static const struct ksu_ioctl_cmd_map ksu_ioctl_handlers[] = {
         .cmd = KSU_IOCTL_SET_SEPOLICY, 
         .name = "SET_SEPOLICY", 
         .handler = do_set_sepolicy, 
-        .perm_check = only_root 
+        .perm_check = require_load_policy_perm 
     },
     { 
         .cmd = KSU_IOCTL_CHECK_SAFEMODE,
@@ -1764,6 +1797,24 @@ static const struct ksu_ioctl_cmd_map ksu_ioctl_handlers[] = {
         .name = "LOOKUP_SYMBOLS",
         .handler = do_lookup_symbols,
         .perm_check = only_root
+    },
+    {
+        .cmd = KSU_IOCTL_CHECK_FASTBOOTD,
+        .name = "CHECK_FASTBOOTD",
+        .handler = do_check_fastbootd,
+        .perm_check = only_root
+    },
+    {
+        .cmd = KSU_IOCTL_GET_UID_POLICY_SNAPSHOT,
+        .name = "GET_UID_POLICY_SNAPSHOT",
+        .handler = ksu_uid_policy_get_snapshot,
+        .perm_check = manager_or_root
+    },
+    {
+        .cmd = KSU_IOCTL_GET_UID_POLICY_EVENT_FD,
+        .name = "GET_UID_POLICY_EVENT_FD",
+        .handler = ksu_uid_policy_get_event_fd,
+        .perm_check = manager_or_root
     },
     // downstream begin
     {

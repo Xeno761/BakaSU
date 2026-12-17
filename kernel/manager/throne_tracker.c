@@ -22,6 +22,9 @@
 #include "compat/kernel_compat.h"
 #include "feature/dynamic_manager.h"
 #include "feature/finasu_dynamic_manager.h"
+#ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
+#include <linux/susfs.h>
+#endif
 
 #define SYSTEM_PACKAGES_LIST_PATH "/data/system/packages.list"
 #define SYSTEM_PACKAGES_LIST_TMP_PATH "/data/system/packages.list.tmp"
@@ -140,7 +143,7 @@ FILLDIR_RETURN_TYPE my_actor(MY_ACTOR_CTX_ARG, const char *name, int namelen, lo
             return FILLDIR_ACTOR_CONTINUE;
         }
 
-        strncpy(data->dirpath, dirpath, DATA_PATH_LEN - 1);
+        strscpy(data->dirpath, dirpath, DATA_PATH_LEN);
         data->depth = my_ctx->depth - 1;
         list_add_tail(&data->list, my_ctx->data_path_list);
         return FILLDIR_ACTOR_CONTINUE;
@@ -174,7 +177,7 @@ static int search_manager(const char *path, int depth, struct list_head *uid_dat
     INIT_LIST_HEAD(&data_path_list);
 
     // First depth
-    strncpy(data.dirpath, path, DATA_PATH_LEN - 1);
+    strscpy(data.dirpath, path, DATA_PATH_LEN);
     data.depth = depth;
     list_add_tail(&data.list, &data_path_list);
 
@@ -385,7 +388,7 @@ void do_track_throne(void *data)
             break;
         }
         data->uid = res;
-        strncpy(data->package, package, KSU_MAX_PACKAGE_NAME);
+        strscpy(data->package, package, KSU_MAX_PACKAGE_NAME);
         list_add_tail(&data->list, &uid_list);
 
         // reset line start
@@ -418,6 +421,9 @@ out:
         kfree(np);
     }
     revert_creds(old_cred);
+#ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
+    susfs_parse_priority_app_strings();
+#endif
     mutex_unlock(&throne_scan_mutex);
 }
 
