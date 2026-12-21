@@ -427,10 +427,10 @@ out:
 #ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
     susfs_parse_priority_app_strings();
 #endif
-#ifdef CONFIG_KSU_SUSFS_SUS_PATH
+#if defined(CONFIG_KSU_SUSFS_SUS_PATH) && defined(CMD_SUSFS_SET_SUS_PATH_UID_FILTER)
     // Renew the sus path uid bitmap filter
     susfs_parse_sus_path_app_strings();
-#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
+#endif
     mutex_unlock(&throne_scan_mutex);
 }
 
