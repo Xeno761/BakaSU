@@ -13,6 +13,9 @@
 #include <linux/kernel.h> // for container_of in UL
 #include <linux/mutex.h>
 #include <linux/task_work.h>
+#ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
+#include <linux/susfs.h>
+#endif
 
 #include "policy/allowlist.h"
 #include "manager/apk_sign.h"
@@ -424,6 +427,10 @@ out:
 #ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
     susfs_parse_priority_app_strings();
 #endif
+#ifdef CONFIG_KSU_SUSFS_SUS_PATH
+    // Renew the sus path uid bitmap filter
+    susfs_parse_sus_path_app_strings();
+#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
     mutex_unlock(&throne_scan_mutex);
 }
 
@@ -469,6 +476,18 @@ void track_throne(unsigned int flags)
 // for 6.8- kernel, we can use LSM hook in manual hook
 // 6.8+, we use pkg_observer
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 8, 0) && !defined(CONFIG_KSU_TRACEPOINT_HOOK)
+#ifdef CONFIG_KSU_SUSFS
+#include <linux/task_work.h>
+
+static void ksu_track_throne_tw_func(struct callback_head *cb)
+{
+    kfree(cb);
+    if (current->flags & PF_EXITING)
+        return;
+    track_throne(TRACK_THRONE_FORCE_SYNCHRONOUS);
+}
+#endif
+
 void ksu_handle_rename(struct dentry *old_dentry, struct dentry *new_dentry)
 {
     // skip kernel threads
