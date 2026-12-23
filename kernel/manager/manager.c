@@ -223,7 +223,6 @@ void ksu_unregister_all_manager(void)
     list_for_each_entry_safe (pos, tmp, &ksu_manager_appid_list, list) {
         list_del_rcu(&pos->list);
         kfree_rcu(pos, rcu);
-        changed = true;
     }
 
     WRITE_ONCE(ksu_last_manager_appid, KSU_INVALID_APPID);

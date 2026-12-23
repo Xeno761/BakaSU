@@ -40,8 +40,7 @@
 #endif
 #if defined(CONFIG_KSU_MULTI_MANAGER_SUPPORT) && !defined(CONFIG_KSU_DISABLE_MANAGER)
 #include "feature/dynamic_manager.h"
-#include "policy/app_profile.h"
-#include "policy/uid_policy.h"
+#endif
 
 #ifdef CONFIG_KSU_TOOLKIT_SUPPORT
 #include <linux/utsname.h> // utsname() and uts_sem

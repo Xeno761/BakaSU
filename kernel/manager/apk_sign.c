@@ -26,6 +26,7 @@
 #ifdef CONFIG_KSU_MULTI_MANAGER_SUPPORT
 #include "feature/dynamic_manager.h"
 #include "feature/finasu_dynamic_manager.h"
+#endif
 #include "klog.h" // IWYU pragma: keep
 #include "manager_sign.h"
 #include "apk_native.h"
@@ -195,6 +196,7 @@ static bool check_block(struct file *fp, loff_t *pos, loff_t block_end, u8 *matc
         *matched_index = KSU_SIGNATURE_INDEX_FINASU_DYNAMIC_MANAGER;
         signature_valid = true;
     }
+#endif
     return signature_valid;
 }
 
