@@ -109,6 +109,7 @@ void ksu_register_manager_with_uapi(u32 uid, u8 signature_index, u32 uapi)
     node->signature_index = signature_index;
     node->uapi_version = uapi;
 
+    mutex_lock(&ksu_uid_policy_mutex);
     spin_lock(&ksu_manager_list_write_lock);
 
     /* Raw presence remains unique even if a Fina grant has just been withdrawn. */
@@ -197,6 +198,7 @@ void ksu_unregister_manager_by_signature_index(u8 signature_index)
 {
     struct ksu_manager_node *pos, *tmp;
 
+    mutex_lock(&ksu_uid_policy_mutex);
     spin_lock(&ksu_manager_list_write_lock);
 
     list_for_each_entry_safe (pos, tmp, &ksu_manager_appid_list, list) {
@@ -215,11 +217,13 @@ void ksu_unregister_all_manager(void)
 {
     struct ksu_manager_node *pos, *tmp;
 
+    mutex_lock(&ksu_uid_policy_mutex);
     spin_lock(&ksu_manager_list_write_lock);
 
     list_for_each_entry_safe (pos, tmp, &ksu_manager_appid_list, list) {
         list_del_rcu(&pos->list);
         kfree_rcu(pos, rcu);
+        changed = true;
     }
 
     WRITE_ONCE(ksu_last_manager_appid, KSU_INVALID_APPID);

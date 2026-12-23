@@ -170,6 +170,7 @@ int ksu_observer_init(void)
 void __exit ksu_observer_exit(void)
 {
     unwatch_one_dir(&g_watch);
+    // Wait for mark callbacks before module code is freed.
     fsnotify_destroy_group(g);
     pr_info("%s: done.\n", __func__);
 }

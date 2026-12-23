@@ -88,18 +88,6 @@ static u16 allow_list_count = 0;
 
 void ksu_persistent_allow_list(void);
 
-void ksu_show_allow_list(void)
-{
-    int i;
-    struct perm_data *p = NULL;
-    pr_info("ksu_show_allow_list\n");
-    rcu_read_lock();
-    hash_for_each_rcu (allow_list, i, p, list) {
-        pr_info("uid :%d, allow: %d\n", p->profile.curr_uid, p->profile.allow_su);
-    }
-    rcu_read_unlock();
-}
-
 struct app_profile *ksu_get_app_profile(uid_t uid)
 {
     struct perm_data *p = NULL;
@@ -338,12 +326,7 @@ bool __ksu_is_allow_uid(uid_t uid)
         return false;
     }
 
-    if (unlikely(ksu_is_manager_uid(uid))) {
-        // manager is always allowed!
-        return true;
-    }
-
-    if (unlikely(allow_shell) && uid == SHELL_UID) {
+    if (uid_policy_allow_su(uid, NULL)) {
         return true;
     }
 
@@ -378,9 +361,6 @@ bool __ksu_is_allow_uid_for_current(uid_t uid)
 
 bool ksu_uid_should_umount(uid_t uid)
 {
-    struct app_profile *profile;
-    bool res;
-
     if (unlikely(ksu_is_manager_uid(uid))) {
         // we should not umount on manager!
         return false;
@@ -388,6 +368,9 @@ bool ksu_uid_should_umount(uid_t uid)
 #ifdef CONFIG_KSU_DISABLE_POLICY
     return !__ksu_is_allow_uid(uid);
 #else
+    struct app_profile *profile;
+    bool res;
+
     rcu_read_lock();
     profile = ksu_get_app_profile(uid);
     res = uid_policy_should_umount(uid, profile);
@@ -579,7 +562,7 @@ out:
     filp_close(fp, 0);
 }
 
-void do_ksu_load_allow_list(void *unused)
+void ksu_load_allow_list_sync(void *unused)
 {
     loff_t off = 0;
     ssize_t ret = 0;
@@ -634,7 +617,6 @@ void do_ksu_load_allow_list(void *unused)
         pr_info("load_allow_uid, name: %s, uid: %d, allow: %d\n", profile.key, profile.curr_uid, profile.allow_su);
         ksu_set_app_profile(&profile);
     }
-    ksu_show_allow_list();
     filp_close(fp, 0);
     revert_creds(saved);
     if (version < KSU_APP_PROFILE_VER)
@@ -642,7 +624,6 @@ void do_ksu_load_allow_list(void *unused)
     return;
 
 exit:
-    ksu_show_allow_list();
     filp_close(fp, 0);
 revert_creds:
     revert_creds(saved);
@@ -659,7 +640,7 @@ void ksu_load_allow_list(void)
     pr_info("allowlist load skipped because policy is disabled\n");
     return;
 #endif
-    ksu_run_in_init_if_possible(do_ksu_load_allow_list, NULL);
+    ksu_run_in_init_if_possible(ksu_load_allow_list_sync, NULL);
 }
 
 void ksu_prune_allowlist(bool (*is_uid_valid)(uid_t, char *, void *), void *data)
@@ -682,7 +663,6 @@ void ksu_prune_allowlist(bool (*is_uid_valid)(uid_t, char *, void *), void *data
         bool is_preserved_uid = uid == KSU_APP_PROFILE_PRESERVE_UID;
         if (!is_preserved_uid && !is_uid_valid(uid, package, data)) {
             modified = true;
-            pr_info("prune uid: %d, package: %s\n", uid, package);
             hlist_del_rcu(&np->list);
             put_perm_data(np);
             --allow_list_count;

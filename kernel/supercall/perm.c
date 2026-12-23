@@ -2,6 +2,7 @@
 #include <linux/cred.h>
 #include <linux/version.h>
 
+#include "avc.h"
 #include "supercall/internal.h"
 #include "manager/manager_identity.h"
 #include "policy/allowlist.h"

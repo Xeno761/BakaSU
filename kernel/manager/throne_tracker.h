@@ -40,4 +40,6 @@ int ksu_get_daemon_signature_index(struct file *executable);
 int ksu_get_daemon_info(struct file *executable, u32 *uapi_version);
 #endif
 
+void ksu_handle_rename(struct dentry *old_dentry, struct dentry *new_dentry);
+
 #endif

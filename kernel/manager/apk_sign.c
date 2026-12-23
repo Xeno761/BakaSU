@@ -23,6 +23,7 @@
 #include "manager/apk_sign.h"
 #include "manager/manager_identity.h"
 #include "policy/app_profile.h"
+#ifdef CONFIG_KSU_MULTI_MANAGER_SUPPORT
 #include "feature/dynamic_manager.h"
 #include "feature/finasu_dynamic_manager.h"
 #include "klog.h" // IWYU pragma: keep
@@ -47,9 +48,6 @@ static apk_sign_key_t apk_sign_keys[] = {
     [KSU_SIG_KSUNEXT_ALT] = { EXPECTED_SIZE_KSUNEXT_ALT, EXPECTED_HASH_KSUNEXT_ALT },
 #ifdef EXPECTED_SIZE
     { EXPECTED_SIZE, EXPECTED_HASH }, // Custom
-#endif
-#ifdef EXPECTED_PR_BUILD_SIZE
-    { EXPECTED_PR_BUILD_SIZE, EXPECTED_PR_BUILD_HASH }, // Custom 2 (For PR build)
 #endif
 #endif
 };
@@ -183,6 +181,7 @@ static bool check_block(struct file *fp, loff_t *pos, loff_t block_end, u8 *matc
         }
     }
 
+#ifdef CONFIG_KSU_MULTI_MANAGER_SUPPORT
     if (!signature_valid && ksu_is_dynamic_manager_enabled()) {
         sign_key = ksu_get_dynamic_manager_sign();
         if (certificate_size == sign_key.size && strcmp(sign_key.sha256, hash_str) == 0) {
